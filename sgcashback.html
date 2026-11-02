@@ -587,22 +587,17 @@ function confirmDialog(msg, onConfirm) {
 }
 
 // ── ADVISOR TAB ───────────────────────────────────────────────────────────────
-function renderAdvisor() {
-  const myCards = S.settings.myCards;
+// Builds ONLY the category list (not the search box), so typing in the search
+// box can refresh the results without destroying/recreating the focused input.
+function buildAdvisorList() {
   const q = S.advisorSearch.toLowerCase();
   const mainGroups = GROUPS.filter(g=>g.id!=='shopback');
-  const visGroups = S.advisorGroup ? mainGroups.filter(g=>g.id===S.advisorGroup) : mainGroups;
   const allCats = CATS.filter(c=>c.group!=='shopback');
   const filtered = allCats.filter(c=>{
     if(S.advisorGroup && c.group!==S.advisorGroup) return false;
     if(!q) return true;
     return c.label.toLowerCase().includes(q)||c.mcc.toLowerCase().includes(q)||(c.note&&c.note.toLowerCase().includes(q));
   });
-
-  const groupChips = `<div class="filter-bar">
-    <button class="filter-chip ${!S.advisorGroup?'active':''}" onclick="S.advisorGroup=null;render()">All</button>
-    ${mainGroups.map(g=>`<button class="filter-chip ${S.advisorGroup===g.id?'active':''}" onclick="S.advisorGroup='${g.id}';render()">${g.icon} ${g.label}</button>`).join('')}
-  </div>`;
 
   let listHtml = '';
   if(q || S.advisorGroup) {
@@ -625,14 +620,32 @@ function renderAdvisor() {
         </div>`).join('') + `</div>`;
     }).join('');
   }
+  return listHtml;
+}
+
+function renderAdvisor() {
+  const mainGroups = GROUPS.filter(g=>g.id!=='shopback');
+
+  const groupChips = `<div class="filter-bar">
+    <button class="filter-chip ${!S.advisorGroup?'active':''}" onclick="S.advisorGroup=null;render()">All</button>
+    ${mainGroups.map(g=>`<button class="filter-chip ${S.advisorGroup===g.id?'active':''}" onclick="S.advisorGroup='${g.id}';render()">${g.icon} ${g.label}</button>`).join('')}
+  </div>`;
 
   return `<div class="search-wrap"><span class="search-icon">🔍</span>
     <input class="advisor-search" placeholder="Search categories…" value="${escHtml(S.advisorSearch)}"
-      oninput="S.advisorSearch=this.value;render()" type="search">
+      oninput="onAdvisorSearch(this.value)" type="search">
   </div>
   ${groupChips}
-  <div style="padding-bottom:20px">${listHtml}</div>`;
+  <div id="advisor-list" style="padding-bottom:20px">${buildAdvisorList()}</div>`;
 }
+
+// Updates only the results list while typing — the input element itself is
+// never re-rendered, so focus (and the iOS keyboard) stays put.
+window.onAdvisorSearch = function(val) {
+  S.advisorSearch = val;
+  const el = document.getElementById('advisor-list');
+  if(el) el.innerHTML = buildAdvisorList();
+};
 
 function showCatDetail(catId) {
   const cat = CATS.find(c=>c.id===catId);
