@@ -1396,6 +1396,44 @@ window.openDaySheet = function(ds) {
   let rows=[...(S.bankDaily[accId]?.[ds]||[{in:0,out:0,remark:''}])];
   if(rows.length===0) rows=[{in:'',out:'',remark:''}];
 
+  // Live "vs last month" for the month containing ds, using the unsaved edits
+  // (mirrors save(): IN entries on non-working days are shifted to the next working day).
+  function simulateDaily() {
+    const sim = {...(S.bankDaily[accId]||{})};
+    const clean = rows.filter(r=>(r.in||0)>0||(r.out||0)>0||r.remark);
+    const nonWorking = isNonWorkingDay(ds);
+    const staying = clean.filter(r=>!(nonWorking && (r.in||0)>0));
+    const shifted = clean.filter(r=>nonWorking && (r.in||0)>0);
+    if(staying.length===0) delete sim[ds]; else sim[ds]=staying;
+    if(shifted.length>0) {
+      const t = nextWorkingDayStr(ds);
+      sim[t] = [...(sim[t]||[]), ...shifted];
+    }
+    return sim;
+  }
+  function vsHtml() {
+    const setup = S.bankSetup[accId];
+    if(!setup || !setup.isSetup) return '';
+    const y = parseInt(ds.slice(0,4),10), m = parseInt(ds.slice(5,7),10)-1;
+    const sim = simulateDaily();
+    const cur = buildMonthRows(y, m, setup.initBal, setup.initDate, sim);
+    if(cur.length===0) return '';
+    const avg = cur.reduce((a,r)=>a+r.bal,0)/cur.length;
+    const pm = m===0 ? 11 : m-1, py = m===0 ? y-1 : y;
+    const prev = buildMonthRows(py, pm, setup.initBal, setup.initDate, sim);
+    const prevAvg = prev.length ? prev.reduce((a,r)=>a+r.bal,0)/prev.length : null;
+    const change = prevAvg!==null ? avg-prevAvg : null;
+    const col = change===null ? 'var(--label2)' : change>=500 ? 'var(--green)' : 'var(--red)';
+    return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;background:var(--fill);border-radius:10px;margin-bottom:10px">
+      <div style="text-align:center"><div style="font-size:15px;font-weight:700">${fmtN(avg)}</div><div style="font-size:11px;color:var(--label2)">Avg Balance</div></div>
+      <div style="text-align:center"><div style="font-size:15px;font-weight:700;color:${col}">${change===null?'—':`${change>=0?'+':''}${fmtN(change)}`}</div><div style="font-size:11px;color:var(--label2)">vs Last Month</div></div>
+    </div>`;
+  }
+  function updateVs() {
+    const el = document.getElementById('ds-vs');
+    if(el) el.innerHTML = vsHtml();
+  }
+
   function buildDS() {
     return `<div class="sheet-pill"></div>
     <div class="sheet-hd">
@@ -1403,6 +1441,7 @@ window.openDaySheet = function(ds) {
       <button class="close-btn" onclick="closeSheet()">✕</button>
     </div>
     <div class="sheet-body">
+      <div id="ds-vs">${vsHtml()}</div>
       ${rows.map((r,i)=>`<div style="background:var(--fill);border-radius:10px;padding:12px;margin-bottom:10px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
           <div><div class="field-label" style="margin-top:0">In ($)</div>
@@ -1421,9 +1460,9 @@ window.openDaySheet = function(ds) {
   }
 
   window._ds = {
-    setIn(i,v){rows[i].in=parseFloat(v)||0;},
-    setOut(i,v){rows[i].out=parseFloat(v)||0;},
-    setRemark(i,v){rows[i].remark=v;},
+    setIn(i,v){rows[i].in=parseFloat(v)||0;updateVs();},
+    setOut(i,v){rows[i].out=parseFloat(v)||0;updateVs();},
+    setRemark(i,v){rows[i].remark=v;updateVs();},
     addRow(){rows.push({in:'',out:'',remark:''});refreshDS();},
     removeRow(i){rows.splice(i,1);refreshDS();},
     async save(){
