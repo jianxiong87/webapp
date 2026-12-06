@@ -1440,8 +1440,8 @@ window.openDaySheet = function(ds) {
       <div class="sheet-title">${ds}</div>
       <button class="close-btn" onclick="closeSheet()">✕</button>
     </div>
+    <div id="ds-vs" style="padding:0 16px;flex:none">${vsHtml()}</div>
     <div class="sheet-body">
-      <div id="ds-vs">${vsHtml()}</div>
       ${rows.map((r,i)=>`<div style="background:var(--fill);border-radius:10px;padding:12px;margin-bottom:10px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
           <div><div class="field-label" style="margin-top:0">In ($)</div>
